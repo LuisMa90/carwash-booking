@@ -233,7 +233,23 @@ All models inherit from a `BaseModel` with audit fields: `created_at`, `updated_
 
 ## 8. Getting started
 
-_Coming soon: `docker compose up` instructions, environment variables and seed data._
+**Requirements:** Docker Desktop.
+
+```bash
+git clone https://github.com/TU_USUARIO/carwash-booking-platform.git
+cd carwash-booking-platform
+cp backend/.env.example backend/.env
+docker compose up --build
+```
+
+In another terminal:
+
+```bash
+docker compose exec api python manage.py migrate
+docker compose exec api python manage.py createsuperuser
+```
+
+Admin: http://localhost:8000/admin
 
 ---
 
