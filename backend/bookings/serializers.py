@@ -1,0 +1,30 @@
+from rest_framework import serializers
+from .models import Booking
+
+
+class BookingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Booking
+        fields = [
+            "id", "site", "service", "customer", "walk_in_name", "start_at", "end_at",
+            "status", "source", "payment_method", "is_paid", "arrived_at",
+            "cancellation_reason", "cancelled_at",
+        ]
+        read_only_fields = fields
+
+
+class BookingCreateSerializer(serializers.Serializer):
+    site = serializers.PrimaryKeyRelatedField(queryset=Booking._meta.get_field("site").related_model.objects.all())
+    service = serializers.PrimaryKeyRelatedField(queryset=Booking._meta.get_field("service").related_model.objects.all())
+    start_at = serializers.DateTimeField()
+    payment_method = serializers.ChoiceField(
+        choices=[Booking.PaymentMethod.CASH, Booking.PaymentMethod.CARD],
+        default=Booking.PaymentMethod.CASH,
+    )
+    walk_in_name = serializers.CharField(required=False, allow_blank=True, default="")
+    walk_in_phone = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class AvailabilityQuerySerializer(serializers.Serializer):
+    service = serializers.IntegerField()
+    date = serializers.DateField()

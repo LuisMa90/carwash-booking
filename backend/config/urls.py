@@ -5,10 +5,12 @@ from rest_framework.routers import DefaultRouter
 
 from locations.views import SiteViewSet
 from services.views import ServiceViewSet
+from bookings.views import BookingViewSet
 
 router = DefaultRouter()
 router.register("sites", SiteViewSet, basename="site")
 router.register("services", ServiceViewSet, basename="service")
+router.register("bookings", BookingViewSet, basename="booking")
 
 urlpatterns = [
     path('admin/', admin.site.urls),
