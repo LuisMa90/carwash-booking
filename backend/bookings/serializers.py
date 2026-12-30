@@ -3,12 +3,13 @@ from .models import Booking
 
 
 class BookingSerializer(serializers.ModelSerializer):
+    is_late_arrival = serializers.BooleanField(read_only=True)
     class Meta:
         model = Booking
         fields = [
             "id", "site", "service", "customer", "walk_in_name", "start_at", "end_at",
             "status", "source", "payment_method", "is_paid", "arrived_at",
-            "cancellation_reason", "cancelled_at",
+            "cancellation_reason", "cancelled_at","arrived_at", "is_late_arrival",
         ]
         read_only_fields = fields
 

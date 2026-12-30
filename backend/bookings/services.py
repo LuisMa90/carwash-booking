@@ -11,6 +11,18 @@ ACTIVE_STATUSES = [Booking.Status.CONFIRMED, Booking.Status.ARRIVED, Booking.Sta
 SLOT_STEP_MINUTES = 15
 CUSTOMER_CANCEL_HOURS = 2
 
+LATE_ARRIVAL_MINUTES = 10
+AUTO_CANCEL_MINUTES = 25
+
+# Allowed status changes made by site staff (cancellations have their own functions).
+STAFF_TRANSITIONS = {
+    Booking.Status.CONFIRMED: {Booking.Status.ARRIVED, Booking.Status.IN_PROGRESS},
+    Booking.Status.ARRIVED: {Booking.Status.IN_PROGRESS},
+    Booking.Status.IN_PROGRESS: {Booking.Status.COMPLETED},
+}
+
+
+
 
 class BookingError(Exception):
     """A business rule was broken; the message is safe to show to the user."""
@@ -124,3 +136,50 @@ def _cancel(booking, user, reason):
     booking.cancelled_at = timezone.now()
     booking.updated_by = user
     booking.save()
+
+"""CHEK-IN"""
+def _check_staff(booking, user):
+    if not user.can_access_site(booking.site):
+        raise BookingError("You are not assigned to this site.")
+
+
+def _move(booking, user, new_status):
+    allowed = STAFF_TRANSITIONS.get(booking.status, set())
+    if new_status not in allowed:
+        raise BookingError(
+            f"A booking can't go from '{booking.get_status_display()}' to "
+            f"'{Booking.Status(new_status).label}'."
+        )
+    booking.status = new_status
+    booking.updated_by = user
+
+
+def check_in(booking, user):
+    """The customer has arrived and waits for a free bay."""
+    _check_staff(booking, user)
+    now = timezone.now()
+    if now > booking.start_at + timedelta(minutes=AUTO_CANCEL_MINUTES):
+        raise BookingError("Check-in window closed: more than 25 minutes after the start time.")
+    _move(booking, user, Booking.Status.ARRIVED)
+    booking.arrived_at = now
+    booking.save()
+    return booking
+
+
+def start_service(booking, user):
+    """The car enters a bay. Allowed from Confirmed (arrived and a bay was free) or Arrived."""
+    _check_staff(booking, user)
+    _move(booking, user, Booking.Status.IN_PROGRESS)
+    if booking.arrived_at is None:
+        booking.arrived_at = timezone.now()
+    booking.save()
+    return booking
+
+
+def complete_service(booking, user, *, is_paid=None):
+    _check_staff(booking, user)
+    _move(booking, user, Booking.Status.COMPLETED)
+    if is_paid is not None:
+        booking.is_paid = is_paid
+    booking.save()
+    return booking

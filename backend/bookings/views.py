@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from core.permissions import is_admin
 from .models import Booking
 from .serializers import BookingCreateSerializer, BookingSerializer
-from .services import BookingError, cancel_by_admin, cancel_by_customer, create_booking
+from .services import BookingError, cancel_by_admin, cancel_by_customer, create_booking, check_in, complete_service, start_service
 
 
 class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
@@ -60,3 +60,28 @@ class BookingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
         except BookingError as error:
             raise ValidationError({"detail": str(error)})
         return Response(BookingSerializer(booking).data)
+
+    def _staff_action(self, request, func, **kwargs):
+        if request.user.role == request.user.Role.CUSTOMER:
+            raise PermissionDenied("Only site staff can do this.")
+        booking = self.get_object()
+        try:
+            func(booking, request.user, **kwargs)
+        except BookingError as error:
+            raise ValidationError({"detail": str(error)})
+        return Response(BookingSerializer(booking).data)
+
+    @action(detail=True, methods=["post"], url_path="check-in")
+    def check_in(self, request, pk=None):
+        return self._staff_action(request, check_in)
+
+    @action(detail=True, methods=["post"])
+    def start(self, request, pk=None):
+        return self._staff_action(request, start_service)
+
+    @action(detail=True, methods=["post"])
+    def complete(self, request, pk=None):
+        is_paid = request.data.get("is_paid")
+        return self._staff_action(
+            request, complete_service, is_paid=None if is_paid is None else bool(is_paid)
+        )
