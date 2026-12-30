@@ -25,5 +25,15 @@ services:
       db:
         condition: service_healthy
 
+  scheduler:
+    build: ./backend
+    env_file: ./backend/.env
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -c "while true; do python manage.py process_bookings; sleep 60; done"
+
 volumes:
   pgdata:
