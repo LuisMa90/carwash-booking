@@ -69,6 +69,12 @@ class Booking(BaseModel):
         self.end_at = self.start_at + timedelta(minutes=self.service.duration_minutes + BUFFER_MINUTES)
         super().save(*args, **kwargs)
 
+    @property
+    def is_late_arrival(self):
+        if self.arrived_at is None:
+            return False
+        return self.arrived_at > self.start_at + timedelta(minutes=10)
+
     def __str__(self):
         return f"{self.site} · {self.service} · {self.start_at:%Y-%m-%d %H:%M}"
 
