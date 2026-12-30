@@ -1,11 +1,11 @@
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from django.db import transaction
+from django.db import transaction, IntegrityError  
 from django.utils import timezone
 
 from locations.models import Site
-from .models import BUFFER_MINUTES, Booking
+from .models import BUFFER_MINUTES, Booking, CancellationRequest  
 
 ACTIVE_STATUSES = [Booking.Status.CONFIRMED, Booking.Status.ARRIVED, Booking.Status.IN_PROGRESS]
 SLOT_STEP_MINUTES = 15
@@ -13,6 +13,8 @@ CUSTOMER_CANCEL_HOURS = 2
 
 LATE_ARRIVAL_MINUTES = 10
 AUTO_CANCEL_MINUTES = 25
+
+STAFF_REQUEST_MIN_MINUTES = 15
 
 # Allowed status changes made by site staff (cancellations have their own functions).
 STAFF_TRANSITIONS = {
@@ -183,3 +185,63 @@ def complete_service(booking, user, *, is_paid=None):
         booking.is_paid = is_paid
     booking.save()
     return booking
+
+def request_cancellation(booking, user, *, reason, comment=""):
+    _check_staff(booking, user)
+    if booking.status != Booking.Status.CONFIRMED:
+        raise BookingError("Only confirmed bookings can have a cancellation request.")
+    if booking.start_at - timezone.now() < timedelta(minutes=STAFF_REQUEST_MIN_MINUTES):
+        raise BookingError("Cancellation requests must be made at least 15 minutes before the start time.")
+    if not reason.is_active:
+        raise BookingError("This reason is no longer available.")
+    try:
+        with transaction.atomic():
+            return CancellationRequest.objects.create(
+                booking=booking, requested_by=user, reason=reason, comment=comment,
+                created_by=user, updated_by=user,
+            )
+    except IntegrityError:
+        raise BookingError("This booking already has a pending cancellation request.")
+
+
+def _expire_if_overdue(cancellation_request):
+    """A pending request expires once the booking has started. Returns True if it expired."""
+    if (cancellation_request.status == CancellationRequest.Status.PENDING
+            and timezone.now() >= cancellation_request.booking.start_at):
+        cancellation_request.status = CancellationRequest.Status.EXPIRED
+        cancellation_request.save(update_fields=["status", "updated_at"])
+        return True
+    return False
+
+
+def _review(cancellation_request, admin, new_status):
+    if cancellation_request.status != CancellationRequest.Status.PENDING:
+        raise BookingError("This request has already been reviewed.")
+    cancellation_request.status = new_status
+    cancellation_request.reviewed_by = admin
+    cancellation_request.reviewed_at = timezone.now()
+    cancellation_request.updated_by = admin
+    cancellation_request.save()
+
+
+def approve_request(cancellation_request, admin):
+    if _expire_if_overdue(cancellation_request):
+        raise BookingError("This request expired: the booking has already started.")
+    with transaction.atomic():
+        _review(cancellation_request, admin, CancellationRequest.Status.APPROVED)
+        _cancel(cancellation_request.booking, admin, Booking.CancellationReason.STAFF_REQUEST)
+    return cancellation_request
+
+
+def reject_request(cancellation_request, admin):
+    if _expire_if_overdue(cancellation_request):
+        raise BookingError("This request expired: the booking has already started.")
+    _review(cancellation_request, admin, CancellationRequest.Status.REJECTED)
+    return cancellation_request
+
+
+def expire_overdue_requests():
+    """Expire every pending request whose booking has started. Used by the scheduled job."""
+    return CancellationRequest.objects.filter(
+        status=CancellationRequest.Status.PENDING, booking__start_at__lte=timezone.now(),
+    ).update(status=CancellationRequest.Status.EXPIRED, updated_at=timezone.now())

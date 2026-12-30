@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Booking
+from .models import Booking, CancellationRequest, CancellationRequestReason
 
 
 class BookingSerializer(serializers.ModelSerializer):
@@ -29,3 +29,21 @@ class BookingCreateSerializer(serializers.Serializer):
 class AvailabilityQuerySerializer(serializers.Serializer):
     service = serializers.IntegerField()
     date = serializers.DateField()
+
+class CancellationRequestSerializer(serializers.ModelSerializer):
+    reason_name = serializers.CharField(source="reason.name", read_only=True)
+
+    class Meta:
+        model = CancellationRequest
+        fields = [
+            "id", "booking", "requested_by", "reason", "reason_name", "comment",
+            "status", "reviewed_by", "reviewed_at", "created_at",
+        ]
+        read_only_fields = fields
+
+
+class CancellationRequestCreateSerializer(serializers.Serializer):
+    reason = serializers.PrimaryKeyRelatedField(
+        queryset=CancellationRequestReason.objects.filter(is_active=True)
+    )
+    comment = serializers.CharField(required=False, allow_blank=True, default="")
