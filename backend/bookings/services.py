@@ -245,3 +245,18 @@ def expire_overdue_requests():
     return CancellationRequest.objects.filter(
         status=CancellationRequest.Status.PENDING, booking__start_at__lte=timezone.now(),
     ).update(status=CancellationRequest.Status.EXPIRED, updated_at=timezone.now())
+
+def auto_cancel_no_shows(now=None):
+    """Cancel confirmed bookings with no check-in 25 minutes after their start. Returns how many."""
+    now = now or timezone.now()
+    cutoff = now - timedelta(minutes=AUTO_CANCEL_MINUTES)
+    return Booking.objects.filter(
+        status=Booking.Status.CONFIRMED,
+        arrived_at__isnull=True,
+        start_at__lte=cutoff,
+    ).update(
+        status=Booking.Status.CANCELLED,
+        cancellation_reason=Booking.CancellationReason.NO_SHOW,
+        cancelled_at=now,
+        updated_at=now,
+    )
