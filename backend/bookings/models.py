@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.db import models
 from core.models import BaseModel
+from django.db.models import Q 
 
 BUFFER_MINUTES = 15
 
@@ -99,3 +100,12 @@ class CancellationRequest(BaseModel):
         null=True, blank=True, related_name="+",
     )
     reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["booking"],
+                condition=Q(status="pending"),
+                name="one_pending_request_per_booking",
+            )
+        ]
